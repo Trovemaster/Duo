@@ -1036,6 +1036,7 @@ module refinement
                           if (abs(fitting%obs(iener)%energy-(energy_(irot,itau,k)-energy_(irot_,itau_,k_)))& 
                               >real(maxiter_as,rk)*abs(fitting%threshold_lock)) cycle
                           !
+                          mark_ = ' '
                           if (i/=k.or.i_/=k_) mark_ = '*'
                           !
                           JrotC    = calc(irot,itau,k)%Jrot
@@ -1045,7 +1046,7 @@ module refinement
                           omegaC   = sigmaC+real(ilambdaC,rk)
                           spinC    = calc(irot,itau,k)%spin
                           ivibC    = calc(irot,itau,k)%v
-                          iTAGC    = calc(irot,itau,i)%iTAG(1:3)
+                          iTAGC    = calc(irot,itau,k)%iTAG(1:3)
                           !
                           JrotC_   = calc(irot_,itau_,k_)%Jrot
                           istateC_ = calc(irot_,itau_,k_)%istate
@@ -1054,7 +1055,7 @@ module refinement
                           omegaC_  = sigmaC_+real(ilambdaC_,rk)
                           spinC_   = calc(irot_,itau_,k_)%spin
                           ivibC_   = calc(irot_,itau_,k_)%v
-                          iTAGC_   = calc(irot_,itau_,i_)%iTAG
+                          iTAGC_   = calc(irot_,itau_,k_)%iTAG(1:3)
                           !
                           write (frequnit,"(i5,2(i5,1x,f7.1,1x,a1),2x,' ',3f14.4,2x,e9.2,2x,2f14.4,2x,&
                                  &'(',1x,a3,1x,2i4,2f7.1,' <-',1x,a3,1x,2i4,2f7.1,' )" &
