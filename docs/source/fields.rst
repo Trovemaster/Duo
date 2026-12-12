@@ -484,7 +484,7 @@ Additionally, the units must be specified via the ``units`` keyword. For example
 ``MAGNETIC``
 ^^^^^^^^^^^^
 
-Aliases: ``MAGNETIC-DIPOLE``,``MAGNETIC-X``. Specifies the magnetic dipoles used in magnetic dipole intensity calculations, its electronic orbital  angular momentum contribution :math:`\hat{L}_\alpha`:
+Aliases: ``MAGNETIC-DIPOLE``, ``MAGNETIC-X``. Specifies the magnetic dipoles used in magnetic dipole intensity calculations, its electronic orbital  angular momentum contribution :math:`\hat{L}_\alpha`:
 .. math::
 
     \mu_\alpha = \hat{S}_\alpha + \hat{L}_\alpha,
