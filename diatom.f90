@@ -4539,6 +4539,10 @@ contains
         !
         out = "DIPOLE"
         !
+      case("MAGNETIC-X")
+        !
+        out = "MAGNETIC"
+        !
       case("SPIN-ROT","SPIN-ROTATION")
         !
         out = "SPIN-ROT"
