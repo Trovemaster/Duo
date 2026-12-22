@@ -935,8 +935,9 @@ contains
         if (nestates<1) call report("nestates cannot be 0 or negative",.true.)
         !
         ! the maximum number of couplings possible, assuming each state may be doubly degenerate
+        ! (including diagonal + off-diagonal second-order NAC terms)
         !
-        ncouples = 2*nestates*(2*nestates-1)/2
+        ncouples = 2*nestates*(2*nestates+1)/2
         !
         ! allocate all fields representing the hamiltonian: PEC, spin-orbit, L2, LxLy etc.
         !
@@ -3764,16 +3765,17 @@ contains
     Ndipoles = iobject(Nobjects)
     Nabi  = iabi
     !
-    ! For each NAC field, the second order NAC can be defined and added to a diabatic field,
-    ! unless it is already present in the input as a diagonal diabatic field
+    ! For each NAC field, auto-generate the second-order kinetic matrix K = -(W^(1))^2 = W^(1) * (W^(1))^T
+    ! (both diagonal DBOCs K_ii and, for N >= 3, off-diagonal K_ij) as diabatic fields of type "NAC",
+    ! unless a diabatic field for that state / state-pair is already present in the input.
     lool_NAC: do iNAC = 1,Nnac
       !
-      ! diagonal diabatic #1
+      ! diagonal diabatic #1 (iref)
       !
-      ! Check if it has been defined before
       skip_diabatic = .false.
       do istate=1,Ndiabatic
-        if ( nac(iNAC)%iref==diabatic(istate)%jref ) then
+        if ( diabatic(istate)%iref==diabatic(istate)%jref .and. &
+             nac(iNAC)%iref==diabatic(istate)%iref ) then
           skip_diabatic = .true.
           exit
         endif
@@ -3787,23 +3789,28 @@ contains
         field  => diabatic(Ndiabatic)
         field_ => nac(iNAC)
         !
-        ! set it to be a diagonal field for i 
-        !
-        call set_field_refs(field,nac(iNAC)%iref,nac(iNAC)%iref,nac(iNAC)%istate,nac(iNAC)%istate,nac(iNAC)%iTAG,nac(iNAC)%iTAG)
+        call set_field_refs(field,nac(iNAC)%iref,nac(iNAC)%iref, &
+                            nac(iNAC)%istate,nac(iNAC)%istate,nac(iNAC)%iTAG,nac(iNAC)%iTAG)
         call transfer_field_quantum_numbers(field_,field)
         !
         field%class = trim(CLASSNAMES(9))
         field%type = "NAC"
-        field%name = nac(iNAC)%name
+        field%name = "DBOC_"//trim(nac(iNAC)%iTAG)
         !
-        ! diagonal diabatic #2
-        !
-        ! Check if it has been defined before
-        do istate=1,Ndiabatic
-          if ( nac(iNAC)%jref==diabatic(istate)%jref ) then
-            cycle lool_NAC
-          endif
-        enddo
+      endif
+      !
+      ! diagonal diabatic #2 (jref)
+      !
+      skip_diabatic = .false.
+      do istate=1,Ndiabatic
+        if ( diabatic(istate)%iref==diabatic(istate)%jref .and. &
+             nac(iNAC)%jref==diabatic(istate)%iref ) then
+          skip_diabatic = .true.
+          exit
+        endif
+      enddo
+      !
+      if (.not.skip_diabatic) then
         !
         Ndiabatic = Ndiabatic + 1
         iobject(9) = Ndiabatic
@@ -3811,18 +3818,63 @@ contains
         field   => diabatic(Ndiabatic)
         field_  => nac(iNAC)
         !
-        ! set it to be a diagonal for j
-        !
-        call set_field_refs(field,nac(iNAC)%jref,nac(iNAC)%jref,nac(iNAC)%jstate,nac(iNAC)%jstate,nac(iNAC)%jTAG,nac(iNAC)%jTAG)
+        call set_field_refs(field,nac(iNAC)%jref,nac(iNAC)%jref, &
+                            nac(iNAC)%jstate,nac(iNAC)%jstate,nac(iNAC)%jTAG,nac(iNAC)%jTAG)
         call transfer_field_quantum_numbers(field_,field)
         !
         field%class = trim(CLASSNAMES(9))
         field%type = "NAC"
-        field%name = nac(iNAC)%name
+        field%name = "DBOC_"//trim(nac(iNAC)%jTAG)
         !
       endif
       !
     enddo lool_NAC
+    !
+    ! Off-diagonal second-order NAC couplings K_ij (i /= j) for N >= 3 when nac(i) and nac(j) share a state
+    !
+    do i = 1,Nnac
+      do j = i+1,Nnac
+        iref = 0 ; jref = 0
+        if ( nac(i)%iref==nac(j)%iref ) then
+          iref = nac(i)%jref ; istate_ = nac(i)%jstate ; iTAG = nac(i)%jTAG
+          jref = nac(j)%jref ; jstate_ = nac(j)%jstate ; jTAG = nac(j)%jTAG
+        elseif ( nac(i)%iref==nac(j)%jref ) then
+          iref = nac(i)%jref ; istate_ = nac(i)%jstate ; iTAG = nac(i)%jTAG
+          jref = nac(j)%iref ; jstate_ = nac(j)%istate ; jTAG = nac(j)%iTAG
+        elseif ( nac(i)%jref==nac(j)%iref ) then
+          iref = nac(i)%iref ; istate_ = nac(i)%istate ; iTAG = nac(i)%iTAG
+          jref = nac(j)%jref ; jstate_ = nac(j)%jstate ; jTAG = nac(j)%jTAG
+        elseif ( nac(i)%jref==nac(j)%jref ) then
+          iref = nac(i)%iref ; istate_ = nac(i)%istate ; iTAG = nac(i)%iTAG
+          jref = nac(j)%iref ; jstate_ = nac(j)%istate ; jTAG = nac(j)%iTAG
+        endif
+        if ( iref==0 .or. iref==jref ) cycle
+        if ( iref>jref ) then
+          i_t = iref    ; iref    = jref    ; jref    = i_t
+          i_t = istate_ ; istate_ = jstate_ ; jstate_ = i_t
+          w   = iTAG    ; iTAG    = jTAG    ; jTAG    = w
+        endif
+        skip_diabatic = .false.
+        do istate=1,Ndiabatic
+          if ( (diabatic(istate)%iref==iref .and. diabatic(istate)%jref==jref) .or. &
+               (diabatic(istate)%iref==jref .and. diabatic(istate)%jref==iref) ) then
+            skip_diabatic = .true.
+            exit
+          endif
+        enddo
+        if (.not.skip_diabatic) then
+          Ndiabatic = Ndiabatic + 1
+          iobject(9) = Ndiabatic
+          field  => diabatic(Ndiabatic)
+          field_ => nac(i)
+          call set_field_refs(field,iref,jref,istate_,jstate_,iTAG,jTAG)
+          call transfer_field_quantum_numbers(field_,field)
+          field%class = trim(CLASSNAMES(9))
+          field%type = "NAC"
+          field%name = "K2_NAC_"//trim(iTAG)//"_"//trim(jTAG)
+        endif
+      enddo
+    enddo
     !
     ! For the magnetic dipole spectra calculations, use Lx to define the (EAM part of the) magnetic dipole moment
     ! unless it is defined directly using MAGNETIC field.
@@ -5587,23 +5639,36 @@ contains
         case (9)
           field => diabatic(iterm)
           !
-          ! For NACs, construct the diabatic diagonal curve as a nac^2 if diabatic is not given explicitly
-          ! and combine into single corrections in case the same state is coupled to different states via different NACs
+          ! For NACs, construct the second-order kinetic matrix K_ab = sum_k W_ak * W_bk (diagonal DBOCs and
+          ! N >= 3 off-diagonal terms) when not given explicitly as diabatic fields in input
           if (trim(field%type)=="NAC") then
             !
-            do iNAC = 1,Nnac
-              !
-              ! diagonal diabatic #1
-              if ( nac(iNAC)%iref==field%iref .and. nac(iNAC)%iref==field%jref) then
-                field%gridvalue = field%gridvalue + 1.0_rk/scale*nac(iNAC)%gridvalue**2
-              endif
-              !
-              ! diagonal diabatic #2
-              if ( nac(iNAC)%jref==field%iref .and. nac(iNAC)%jref==field%jref) then
-                field%gridvalue = field%gridvalue + 1.0_rk/scale*nac(iNAC)%gridvalue**2
-              endif
-              !
-            enddo
+            field%gridvalue = 0._rk
+            if ( field%iref==field%jref ) then
+              do iNAC = 1,Nnac
+                if ( nac(iNAC)%iref==field%iref .or. nac(iNAC)%jref==field%iref ) then
+                  field%gridvalue = field%gridvalue + (1.0_rk/scale)*nac(iNAC)%gridvalue**2
+                endif
+              enddo
+            else
+              do iNAC = 1,Nnac
+                do j = 1,Nnac
+                  if ( nac(iNAC)%iref==field%iref .and. nac(j)%iref==field%jref .and. &
+                       nac(iNAC)%jref==nac(j)%jref ) then
+                    field%gridvalue = field%gridvalue + (1.0_rk/scale)*nac(iNAC)%gridvalue*nac(j)%gridvalue
+                  elseif ( nac(iNAC)%iref==field%iref .and. nac(j)%jref==field%jref .and. &
+                           nac(iNAC)%jref==nac(j)%iref ) then
+                    field%gridvalue = field%gridvalue - (1.0_rk/scale)*nac(iNAC)%gridvalue*nac(j)%gridvalue
+                  elseif ( nac(iNAC)%jref==field%iref .and. nac(j)%iref==field%jref .and. &
+                           nac(iNAC)%iref==nac(j)%jref ) then
+                    field%gridvalue = field%gridvalue - (1.0_rk/scale)*nac(iNAC)%gridvalue*nac(j)%gridvalue
+                  elseif ( nac(iNAC)%jref==field%iref .and. nac(j)%jref==field%jref .and. &
+                           nac(iNAC)%iref==nac(j)%iref ) then
+                    field%gridvalue = field%gridvalue + (1.0_rk/scale)*nac(iNAC)%gridvalue*nac(j)%gridvalue
+                  endif
+                enddo
+              enddo
+            endif
             !
           endif
           !
@@ -11773,6 +11838,7 @@ contains
             if( istate/=istate_.or.jstate/=jstate_ ) cycle
             !
             f_nac = (field%matelem(ivib,jvib)-field%matelem(jvib,ivib))
+            if (ipermute==1) f_nac = -f_nac
             hmat(i,j) = hmat(i,j) + f_nac
             !
             ! print out the internal matrix at the first grid point
@@ -13169,6 +13235,7 @@ subroutine Compute_rovibron_Hamiltonian_lambda_S_repres_opt(iverbose,jval,ngrid,
           if (istate /= istate_ .or. jstate /= jstate_) cycle
           
           f_nac = field%matelem(ivib,jvib) - field%matelem(jvib,ivib)
+          if (ipermute == 1) f_nac = -f_nac
           hmat_elem = hmat_elem + f_nac
           
           if (debug_print .and. abs(hmat_elem) > small_) then
@@ -15482,13 +15549,13 @@ end subroutine Compute_rovibron_Hamiltonian_lambda_S_repres_opt
             ! Diabatic non-diagonal contribution  term
             !
             do idiab = 1,Ndiabatic
-              if (diabatic(idiab)%istate==istate.and.diabatic(idiab)%jstate==jstate.and.&
-                  abs(nint(sigmaj-sigmai))==0.and.(ilambda==jlambda).and.nint(spini-spinj)==0 ) then
+              if ( ((diabatic(idiab)%istate==istate.and.diabatic(idiab)%jstate==jstate) .or. &
+                    (istate/=jstate.and.diabatic(idiab)%istate==jstate.and.diabatic(idiab)%jstate==istate)) .and. &
+                   abs(nint(sigmaj-sigmai))==0.and.(ilambda==jlambda).and.nint(spini-spinj)==0 ) then
                 field => diabatic(idiab)
                 f_diabatic = field%gridvalue(igrid)*sc
                 omegamat(i,j) = omegamat(i,j) + f_diabatic
                 omegamat(j,i) = omegamat(i,j)
-                exit
               endif
             enddo
             !
